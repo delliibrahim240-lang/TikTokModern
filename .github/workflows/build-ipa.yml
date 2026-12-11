@@ -31,7 +31,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -39,8 +39,14 @@ jobs:
 
       - name: Install Linux build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot rsync curl perl zip unzip git libxml2 libtinfo6 dpkg xz-utils python3-venv binutils
+          sudo apt-get update || true
+          PKGS=(fakeroot rsync curl perl zip unzip git dpkg xz-utils binutils python3-venv)
+          for opt in build-essential libxml2 libxml2-dev libtinfo6 libncurses6; do
+            if apt-cache show "$opt" >/dev/null 2>&1; then
+              PKGS+=("$opt")
+            fi
+          done
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PKGS[@]}"
 
       - name: Cache Theos, iOS LLVM Toolchain & SDK
         id: cache-theos
