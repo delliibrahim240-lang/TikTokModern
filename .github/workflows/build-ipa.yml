@@ -73,18 +73,37 @@ jobs:
 
       - name: Configure Theos environment
         run: |
+          ARCH="$(uname -m)"
+          if [ ! -x "$HOME/theos/bin/ldid" ] && [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/ldid" ]; then
+            echo "Downloading ldid for linux_${ARCH}..."
+            curl -fSL "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_${ARCH}" -o "$HOME/theos/bin/ldid"
+            chmod +x "$HOME/theos/bin/ldid"
+          fi
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
           echo "$HOME/theos/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
 
       - name: Build TikTokModern tweak (.dylib & .deb)
         run: |
-          make clean package FINALPACKAGE=1
+          set +e
+          make clean package FINALPACKAGE=1 messages=yes > build.log 2>&1
+          RC=$?
+          cat build.log
+          if [ $RC -ne 0 ]; then
+            grep -E "error:|fatal error:|No such file|not found|ld:|undefined|missing|Makefile:" build.log | head -n 25 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            tail -n 15 build.log | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit $RC
+          fi
+          set -e
           mkdir -p dist
           cp packages/*.deb dist/TikTokModern.deb
           DYLIB_PATH="$(find .theos/obj -maxdepth 3 -name 'TikTokModern.dylib' ! -path '*/debug/*' | head -n 1)"
           if [ -z "$DYLIB_PATH" ]; then
-            echo "Error: compiled TikTokModern.dylib not found" >&2
+            echo "::error::Compiled TikTokModern.dylib not found"
             exit 1
           fi
           cp "$DYLIB_PATH" dist/TikTokModern.dylib

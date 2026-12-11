@@ -120,8 +120,6 @@ static inline UIViewController * _Nullable TMTopMostViewController(void) {
 
 @interface AWEFeedProgressSlider : UISlider
 @property (nonatomic, assign) BOOL isActive;
-@property (nonatomic, strong, nullable) UIColor *minimumTrackTintColor;
-@property (nonatomic, strong, nullable) UIColor *maximumTrackTintColor;
 @end
 
 @interface AWEFeedTableViewController : UIViewController

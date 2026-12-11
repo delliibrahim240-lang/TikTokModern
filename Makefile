@@ -18,7 +18,7 @@ TikTokModern_FILES = \
 	src/Hooks/TMStyling.x \
 	src/Hooks/TMCustomFeatureTemplate.x
 
-TikTokModern_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Isrc -Isrc/Headers -Isrc/Core -Isrc/UI -Isrc/Hooks
+TikTokModern_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unused-parameter -Isrc -Isrc/Headers -Isrc/Core -Isrc/UI -Isrc/Hooks
 TikTokModern_FRAMEWORKS = UIKit Foundation QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk
