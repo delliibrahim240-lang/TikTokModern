@@ -1,0 +1,15 @@
+# Theos & build outputs
+.theos/
+packages/
+obj/
+dist/
+*.deb
+*.dylib
+*.ipa
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

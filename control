@@ -1,0 +1,9 @@
+Package: com.kai.tiktokmodern
+Name: TikTokModern
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: Clean & modern UI tweak for TikTok iOS — Zen mode, always-visible accented scrub bar, floating frosted-glass tab bar, clutter filtering, and native live settings sheet.
+Maintainer: Kai
+Author: Kai
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)

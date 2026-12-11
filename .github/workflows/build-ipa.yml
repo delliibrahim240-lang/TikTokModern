@@ -1,0 +1,127 @@
+name: Build TikTokModern (.dylib / .deb / .ipa)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: 'Optional HTTPS URL to your decrypted TikTok .ipa (or set repo secret TIKTOK_IPA_URL)'
+        required: false
+        default: ''
+      app_display_name:
+        description: 'Optional Home Screen display name (leave blank to keep TikTok)'
+        required: false
+        default: ''
+      bundle_id:
+        description: 'Optional custom Bundle ID for side-by-side install (leave blank for default)'
+        required: false
+        default: ''
+      remove_extensions:
+        description: 'Strip .appex extensions (recommended for free Apple IDs on AltStore/SideStore/Sideloadly)'
+        type: boolean
+        required: false
+        default: true
+      thin_arm64:
+        description: 'Thin binaries to arm64 only (smaller IPA)'
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies (ldid, dpkg)
+        run: |
+          brew install ldid dpkg
+
+      - name: Cache Theos & SDKs
+        id: cache-theos
+        uses: actions/cache@v4
+        with:
+          path: ~/theos
+          key: theos-macos-v1
+
+      - name: Install Theos & iOS SDKs
+        if: steps.cache-theos.outputs.cache-hit != 'true'
+        run: |
+          rm -rf "$HOME/theos"
+          git clone --depth 1 --recursive https://github.com/theos/theos.git "$HOME/theos"
+          rm -rf "$HOME/theos/sdks"
+          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
+
+      - name: Configure Theos environment
+        run: |
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Build TikTokModern tweak (.dylib & .deb)
+        run: |
+          make clean package FINALPACKAGE=1
+          mkdir -p dist
+          cp packages/*.deb dist/TikTokModern.deb
+          DYLIB_PATH="$(find .theos/obj -maxdepth 3 -name 'TikTokModern.dylib' ! -path '*/debug/*' | head -n 1)"
+          if [ -z "$DYLIB_PATH" ]; then
+            echo "Error: compiled TikTokModern.dylib not found" >&2
+            exit 1
+          fi
+          cp "$DYLIB_PATH" dist/TikTokModern.dylib
+          ls -lh dist/
+
+      - name: Patch decrypted TikTok .ipa with Cyan (optional)
+        env:
+          INPUT_IPA_URL: ${{ github.event.inputs.ipa_url }}
+          SECRET_IPA_URL: ${{ secrets.TIKTOK_IPA_URL }}
+          INPUT_APP_NAME: ${{ github.event.inputs.app_display_name }}
+          INPUT_BUNDLE_ID: ${{ github.event.inputs.bundle_id }}
+          INPUT_REMOVE_EXTENSIONS: ${{ github.event.inputs.remove_extensions }}
+          INPUT_THIN_ARM64: ${{ github.event.inputs.thin_arm64 }}
+        run: |
+          TARGET_URL="${INPUT_IPA_URL:-$SECRET_IPA_URL}"
+          if [ -z "$TARGET_URL" ]; then
+            echo "No IPA URL supplied (neither workflow input nor TIKTOK_IPA_URL secret)."
+            echo "Skipping IPA patching — download TikTokModern.dylib / TikTokModern.deb from artifacts and inject via Sideloadly or scripts/patch-ipa.sh."
+            exit 0
+          fi
+
+          echo "Downloading base decrypted IPA..."
+          curl -fL --retry 3 --output "$RUNNER_TEMP/base.ipa" "$TARGET_URL"
+
+          echo "Validating downloaded IPA archive..."
+          unzip -tq "$RUNNER_TEMP/base.ipa"
+
+          echo "Installing Cyan (pyzule-rw) in isolated venv..."
+          python3 -m venv "$RUNNER_TEMP/cyan-venv"
+          "$RUNNER_TEMP/cyan-venv/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/cyan-venv/bin/pip" install --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+
+          CYAN_ARGS=(-i "$RUNNER_TEMP/base.ipa" -f dist/TikTokModern.deb -o dist/TikTokModern.ipa -u -w --overwrite)
+          if [ "${INPUT_REMOVE_EXTENSIONS:-true}" = "true" ]; then
+            CYAN_ARGS+=(-e)
+          fi
+          if [ "${INPUT_THIN_ARM64:-true}" = "true" ]; then
+            CYAN_ARGS+=(-q)
+          fi
+          if [ -n "$INPUT_APP_NAME" ]; then
+            CYAN_ARGS+=(-n "$INPUT_APP_NAME")
+          fi
+          if [ -n "$INPUT_BUNDLE_ID" ]; then
+            CYAN_ARGS+=(-b "$INPUT_BUNDLE_ID")
+          fi
+
+          echo "Injecting TikTokModern into IPA..."
+          "$RUNNER_TEMP/cyan-venv/bin/cyan" "${CYAN_ARGS[@]}"
+          ls -lh dist/TikTokModern.ipa
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TikTokModern-Artifacts
+          path: dist/
+          retention-days: 30
