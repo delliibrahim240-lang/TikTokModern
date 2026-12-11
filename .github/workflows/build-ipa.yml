@@ -31,35 +31,45 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies (ldid, dpkg)
+      - name: Install Linux build dependencies
         run: |
-          brew install ldid dpkg
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync curl perl zip unzip git libxml2 libtinfo6 dpkg xz-utils python3-venv binutils
 
-      - name: Cache Theos & SDKs
+      - name: Cache Theos, iOS LLVM Toolchain & SDK
         id: cache-theos
         uses: actions/cache@v4
         with:
           path: ~/theos
-          key: theos-macos-v1
+          key: theos-ubuntu-ios-v1
 
-      - name: Install Theos & iOS SDKs
+      - name: Install Theos, Linux iOS Toolchain & Patched SDK
         if: steps.cache-theos.outputs.cache-hit != 'true'
         run: |
           rm -rf "$HOME/theos"
           git clone --depth 1 --recursive https://github.com/theos/theos.git "$HOME/theos"
-          rm -rf "$HOME/theos/sdks"
-          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          mkdir -p "$HOME/theos/toolchain"
+          ARCH="$(uname -m)"
+          echo "Downloading Linux iOS LLVM toolchain for $ARCH..."
+          curl -fSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-${ARCH}.tar.xz" | tar -xJf - -C "$HOME/theos/toolchain/"
+          if [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/clang" ]; then
+            echo "Error: clang not found under $HOME/theos/toolchain/linux/iphone/bin/clang" >&2
+            exit 1
+          fi
+          THEOS="$HOME/theos" "$HOME/theos/bin/install-sdk" latest
+          ls -la "$HOME/theos/sdks"
 
       - name: Configure Theos environment
         run: |
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+          echo "$HOME/theos/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
 
       - name: Build TikTokModern tweak (.dylib & .deb)
         run: |
@@ -72,6 +82,7 @@ jobs:
             exit 1
           fi
           cp "$DYLIB_PATH" dist/TikTokModern.dylib
+          file dist/TikTokModern.dylib
           ls -lh dist/
 
       - name: Patch decrypted TikTok .ipa with Cyan (optional)
