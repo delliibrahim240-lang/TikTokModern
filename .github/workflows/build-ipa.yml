@@ -29,6 +29,9 @@ on:
         required: false
         default: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -41,7 +44,7 @@ jobs:
         run: |
           sudo apt-get update || true
           PKGS=(fakeroot rsync curl perl zip unzip git dpkg xz-utils binutils python3-venv)
-          for opt in build-essential libxml2 libxml2-dev libtinfo6 libncurses6; do
+          for opt in build-essential libxml2 libxml2-dev libtinfo6 libncurses6 libplist-2.0-4 libplist-utils libplist3; do
             if apt-cache show "$opt" >/dev/null 2>&1; then
               PKGS+=("$opt")
             fi
@@ -161,3 +164,16 @@ jobs:
           name: TikTokModern-Artifacts
           path: dist/
           retention-days: 30
+
+      - name: Publish open-source tweak binaries to latest release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest dist/TikTokModern.dylib dist/TikTokModern.deb --clobber
+          else
+            gh release create latest dist/TikTokModern.dylib dist/TikTokModern.deb \
+              --title "TikTokModern Latest Build" \
+              --notes "Compiled arm64 iOS tweak binaries (TikTokModern.dylib & TikTokModern.deb)."
+          fi
